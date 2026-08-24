@@ -50,7 +50,19 @@ alter table public.settings enable row level security;
 alter table public.users enable row level security;
 
 
--- 6. CONFIGURE RLS SECURITY POLICIES
+-- 6. CREATE SECURITY DEFINER HELPER FUNCTION (Bypasses RLS recursion)
+create or replace function public.is_admin()
+returns boolean as $$
+begin
+  return exists (
+    select 1 from public.users
+    where id = auth.uid() and "isAdmin" = true
+  );
+end;
+$$ language plpgsql security definer;
+
+
+-- 7. CONFIGURE RLS SECURITY POLICIES
 
 -- Products Policies
 create policy "Allow public read access to products"
@@ -59,12 +71,7 @@ using (true);
 
 create policy "Allow admin write access to products"
 on public.products for all
-using (
-    exists (
-        select 1 from public.users
-        where id = auth.uid() and "isAdmin" = true
-    )
-);
+using (public.is_admin());
 
 -- Settings Policies
 create policy "Allow public read access to settings"
@@ -73,12 +80,7 @@ using (true);
 
 create policy "Allow admin write access to settings"
 on public.settings for all
-using (
-    exists (
-        select 1 from public.users
-        where id = auth.uid() and "isAdmin" = true
-    )
-);
+using (public.is_admin());
 
 -- Users RBAC Policies
 create policy "Allow select own user"
@@ -87,15 +89,56 @@ using (auth.uid() = id);
 
 create policy "Allow admin all access to users"
 on public.users for all
-using (
-    exists (
-        select 1 from public.users
-        where id = auth.uid() and "isAdmin" = true
-    )
-);
+using (public.is_admin());
 
 
--- 7. DEFAULT WEBSITE SETTINGS SEED RECORD
+-- 8. DEFAULT WEBSITE SETTINGS SEED RECORD
 insert into public.settings (key, "websiteName")
 values ('site', 'IKRAM JEWELLERS')
 on conflict (key) do nothing;
+
+
+-- 9. CREATE STORAGE BUCKET & RLS POLICIES
+
+-- Create the bucket if it does not exist
+insert into storage.buckets (id, name, public)
+values ('jewellery-images', 'jewellery-images', true)
+on conflict (id) do nothing;
+
+-- Enable RLS on storage.objects (usually enabled by default in Supabase)
+alter table storage.objects enable row level security;
+
+-- Drop existing policies if any
+drop policy if exists "Allow public read access to storage objects" on storage.objects;
+drop policy if exists "Allow admin insert access to storage objects" on storage.objects;
+drop policy if exists "Allow admin update access to storage objects" on storage.objects;
+drop policy if exists "Allow admin delete access to storage objects" on storage.objects;
+
+-- Create storage policies
+create policy "Allow public read access to storage objects"
+on storage.objects for select
+using (bucket_id = 'jewellery-images');
+
+create policy "Allow admin insert access to storage objects"
+on storage.objects for insert
+to authenticated
+with check (
+    bucket_id = 'jewellery-images' 
+    and public.is_admin()
+);
+
+create policy "Allow admin update access to storage objects"
+on storage.objects for update
+to authenticated
+using (
+    bucket_id = 'jewellery-images' 
+    and public.is_admin()
+);
+
+create policy "Allow admin delete access to storage objects"
+on storage.objects for delete
+to authenticated
+using (
+    bucket_id = 'jewellery-images' 
+    and public.is_admin()
+);
