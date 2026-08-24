@@ -96,3 +96,49 @@ using (public.is_admin());
 insert into public.settings (key, "websiteName")
 values ('site', 'IKRAM JEWELLERS')
 on conflict (key) do nothing;
+
+
+-- 9. CREATE STORAGE BUCKET & RLS POLICIES
+
+-- Create the bucket if it does not exist
+insert into storage.buckets (id, name, public)
+values ('jewellery-images', 'jewellery-images', true)
+on conflict (id) do nothing;
+
+-- Enable RLS on storage.objects (usually enabled by default in Supabase)
+alter table storage.objects enable row level security;
+
+-- Drop existing policies if any
+drop policy if exists "Allow public read access to storage objects" on storage.objects;
+drop policy if exists "Allow admin insert access to storage objects" on storage.objects;
+drop policy if exists "Allow admin update access to storage objects" on storage.objects;
+drop policy if exists "Allow admin delete access to storage objects" on storage.objects;
+
+-- Create storage policies
+create policy "Allow public read access to storage objects"
+on storage.objects for select
+using (bucket_id = 'jewellery-images');
+
+create policy "Allow admin insert access to storage objects"
+on storage.objects for insert
+to authenticated
+with check (
+    bucket_id = 'jewellery-images' 
+    and public.is_admin()
+);
+
+create policy "Allow admin update access to storage objects"
+on storage.objects for update
+to authenticated
+using (
+    bucket_id = 'jewellery-images' 
+    and public.is_admin()
+);
+
+create policy "Allow admin delete access to storage objects"
+on storage.objects for delete
+to authenticated
+using (
+    bucket_id = 'jewellery-images' 
+    and public.is_admin()
+);
