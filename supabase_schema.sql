@@ -50,7 +50,19 @@ alter table public.settings enable row level security;
 alter table public.users enable row level security;
 
 
--- 6. CONFIGURE RLS SECURITY POLICIES
+-- 6. CREATE SECURITY DEFINER HELPER FUNCTION (Bypasses RLS recursion)
+create or replace function public.is_admin()
+returns boolean as $$
+begin
+  return exists (
+    select 1 from public.users
+    where id = auth.uid() and "isAdmin" = true
+  );
+end;
+$$ language plpgsql security definer;
+
+
+-- 7. CONFIGURE RLS SECURITY POLICIES
 
 -- Products Policies
 create policy "Allow public read access to products"
@@ -59,12 +71,7 @@ using (true);
 
 create policy "Allow admin write access to products"
 on public.products for all
-using (
-    exists (
-        select 1 from public.users
-        where id = auth.uid() and "isAdmin" = true
-    )
-);
+using (public.is_admin());
 
 -- Settings Policies
 create policy "Allow public read access to settings"
@@ -73,12 +80,7 @@ using (true);
 
 create policy "Allow admin write access to settings"
 on public.settings for all
-using (
-    exists (
-        select 1 from public.users
-        where id = auth.uid() and "isAdmin" = true
-    )
-);
+using (public.is_admin());
 
 -- Users RBAC Policies
 create policy "Allow select own user"
@@ -87,15 +89,10 @@ using (auth.uid() = id);
 
 create policy "Allow admin all access to users"
 on public.users for all
-using (
-    exists (
-        select 1 from public.users
-        where id = auth.uid() and "isAdmin" = true
-    )
-);
+using (public.is_admin());
 
 
--- 7. DEFAULT WEBSITE SETTINGS SEED RECORD
+-- 8. DEFAULT WEBSITE SETTINGS SEED RECORD
 insert into public.settings (key, "websiteName")
 values ('site', 'IKRAM JEWELLERS')
 on conflict (key) do nothing;
