@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/utils/supabase';
 import Login from '@/components/admin/Login';
 import Dashboard from '@/components/admin/Dashboard';
@@ -10,9 +10,11 @@ export default function AdminPage() {
   const [authenticated, setAuthenticated] = useState(false);
   const [adminEmail, setAdminEmail] = useState('');
 
-  const checkUserSession = async () => {
+  const checkUserSession = useCallback(async (forceLoading = false) => {
     try {
-      setLoading(true);
+      if (forceLoading) {
+        setLoading(true);
+      }
       const {
         data: { user },
       } = await supabase.auth.getUser();
@@ -42,17 +44,19 @@ export default function AdminPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    checkUserSession();
+    const timer = setTimeout(() => {
+      checkUserSession(true);
+    }, 0);
 
     // Listen to changes in auth state
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (event === 'SIGNED_IN' && session?.user) {
-        checkUserSession();
+        checkUserSession(false);
       } else if (event === 'SIGNED_OUT') {
         setAuthenticated(false);
         setAdminEmail('');
@@ -61,9 +65,10 @@ export default function AdminPage() {
     });
 
     return () => {
+      clearTimeout(timer);
       subscription.unsubscribe();
     };
-  }, []);
+  }, [checkUserSession]);
 
   const handleLoginSuccess = (email: string) => {
     setAdminEmail(email);
