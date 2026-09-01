@@ -100,10 +100,10 @@ on conflict (key) do nothing;
 
 -- 9. CREATE STORAGE BUCKET & RLS POLICIES
 
--- Create the bucket if it does not exist
+-- Create the bucket if it does not exist, and ensure it is public
 insert into storage.buckets (id, name, public)
 values ('jewellery-images', 'jewellery-images', true)
-on conflict (id) do nothing;
+on conflict (id) do update set public = true;
 
 -- Enable RLS on storage.objects (usually enabled by default in Supabase)
 alter table storage.objects enable row level security;
